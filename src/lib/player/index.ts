@@ -56,3 +56,4 @@ export {
     findPreferredTrack,
     type PlayerPreferences,
 } from "./player-preferences"
+export type { AutoNextMode } from "./auto-next"

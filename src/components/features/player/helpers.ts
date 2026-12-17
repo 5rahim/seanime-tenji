@@ -84,6 +84,7 @@ export function getBackPanel(panel: PlayerPanel): PlayerPanel | null {
     switch (panel) {
         case "audio-subtitles":
         case "speed":
+        case "auto-next":
         case "seek-buttons":
         case "double-tap-seek":
         case "video-sources":

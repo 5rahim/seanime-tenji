@@ -6,6 +6,7 @@ export type PlayerPanel =
     | "episodes"
     | "audio-subtitles"
     | "speed"
+    | "auto-next"
     | "seek-buttons"
     | "double-tap-seek"
     | "video-sources"

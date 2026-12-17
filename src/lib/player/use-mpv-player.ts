@@ -91,8 +91,12 @@ export function useMpvPlayer() {
     const error = useAtomValue(playerErrorAtom)
 
     const viewRef = React.useRef<MpvPlayerViewRef>(null)
-    const [state, setState] = React.useState(INITIAL_STATE)
+    const [stateEntry, setStateEntry] = React.useState<{ sourceId: string | null; state: PlayerState }>({
+        sourceId: null,
+        state: INITIAL_STATE,
+    })
     const loadedSourceId = React.useRef<string | null>(null)
+    const sourceAcceptedRef = React.useRef(false)
     const durationRef = React.useRef(0)
     const bufferingStartedAtRef = React.useRef<number | null>(null)
     const readyLoggedRef = React.useRef(false)
@@ -130,6 +134,27 @@ export function useMpvPlayer() {
         }
     }, [source])
     const shouldAutoplay = videoSource?.autoplay ?? true
+    const activeSourceId = source?.id ?? null
+
+    // Derive synchronously per source.id so hooks never observe the previous episode's state on Render #1 of a source switch.
+    const state = React.useMemo<PlayerState>(() => {
+        if (stateEntry.sourceId === activeSourceId) return stateEntry.state
+        return {
+            ...INITIAL_STATE,
+            status: source ? "loading" : "idle",
+            paused: source ? !shouldAutoplay : true,
+        }
+    }, [activeSourceId, shouldAutoplay, source, stateEntry])
+
+    const setState = React.useCallback((updater: PlayerState | ((prev: PlayerState) => PlayerState)) => {
+        const currentId = loadedSourceId.current
+        setStateEntry(entry => {
+            const base = entry.sourceId === currentId ? entry.state : INITIAL_STATE
+            const next = typeof updater === "function" ? updater(base) : updater
+            if (entry.sourceId === currentId && next === entry.state) return entry
+            return { sourceId: currentId, state: next }
+        })
+    }, [])
 
     const nowPlayingMetadata = React.useMemo<NowPlayingMetadata | undefined>(() => {
         if (!source) return undefined
@@ -162,6 +187,7 @@ export function useMpvPlayer() {
         if (source.id === loadedSourceId.current) return
 
         loadedSourceId.current = source.id
+        sourceAcceptedRef.current = false
         durationRef.current = 0
         bufferingStartedAtRef.current = null
         readyLoggedRef.current = false
@@ -209,6 +235,7 @@ export function useMpvPlayer() {
             return
         }
 
+        sourceAcceptedRef.current = true
         log.info("Native player accepted source", getPlayerLogData(source))
 
         setState(current => {
@@ -219,16 +246,19 @@ export function useMpvPlayer() {
     }, [shouldAutoplay, source, videoSource?.url])
 
     const onNativeProgress = React.useCallback((event: NativeEvent<OnProgressEventPayload>) => {
+        if (!sourceAcceptedRef.current) return
         const { position, duration, cacheSeconds } = event.nativeEvent
         durationRef.current = duration
 
         setState(s => {
+            if (s.status === "loading") return s
             if (s.currentTime === position && s.duration === duration && s.cacheSeconds === cacheSeconds) return s
             return { ...s, currentTime: position, duration, cacheSeconds }
         })
-    }, [])
+    }, [setState])
 
     const onNativePlaybackStateChange = React.useCallback((event: NativeEvent<OnPlaybackStateChangePayload>) => {
+        if (!sourceAcceptedRef.current) return
         const payload = event.nativeEvent
 
         // Handle isLoading with debounce to avoid spinner flashing during seeks.
@@ -284,7 +314,7 @@ export function useMpvPlayer() {
             }, 1500)
         }
 
-        if (payload.eofReached === true && !eofLoggedRef.current) {
+        if (payload.eofReached === true && !eofLoggedRef.current && state.status !== "loading") {
             eofLoggedRef.current = true
             log.info("Playback reached the end", getPlayerLogData(source))
         }
@@ -300,7 +330,7 @@ export function useMpvPlayer() {
                     next.status = "ready"
                 }
             }
-            if (payload.eofReached !== undefined) {
+            if (payload.eofReached !== undefined && next.status !== "loading") {
                 next.eofReached = payload.eofReached
             }
             if (payload.isPiPActive !== undefined) {
@@ -318,7 +348,7 @@ export function useMpvPlayer() {
 
             return next
         })
-    }, [source])
+    }, [setState, source, state.status])
 
     const onNativeError = React.useCallback((event: NativeEvent<OnErrorEventPayload>) => {
         log.error("Native player error", getPlayerLogData(source), event.nativeEvent.error)
@@ -331,6 +361,7 @@ export function useMpvPlayer() {
     }, [])
 
     const onNativeTracksReady = React.useCallback(async () => {
+        if (!sourceAcceptedRef.current) return
         const ref = viewRef.current
         if (!ref) return
 
@@ -559,9 +590,10 @@ export function useMpvPlayer() {
             clearTimeout(bufferingTimerRef.current)
             bufferingTimerRef.current = null
         }
-        setState(INITIAL_STATE)
         loadedSourceId.current = null
-    }, [])
+        sourceAcceptedRef.current = false
+        setState(INITIAL_STATE)
+    }, [setState])
 
     const setSpeed = React.useCallback((speed: number) => {
         runNativeCommand("setSpeed", ref => ref.setSpeed(speed))

@@ -1,11 +1,13 @@
+import { AUTO_NEXT_COUNTDOWN_SECONDS, evaluateAutoNextAction, type AutoNextMode } from "@/lib/player/auto-next"
+import type { PlayerStatus } from "@/lib/player/types"
 import React from "react"
-import { AUTO_NEXT_COUNTDOWN_SECONDS, AUTO_NEXT_TRIGGER_PROGRESS_THRESHOLD, AUTO_NEXT_TRIGGER_REMAINING_SECONDS } from "../constants"
 
 interface UseAutoNextEpisodeParams {
     sourceId: string | undefined
+    status: PlayerStatus
     canAutoAdvance: boolean
     isPiPActive: boolean
-    autoNextEnabled: boolean
+    autoNextMode: AutoNextMode
     paused: boolean
     currentTime: number
     duration: number
@@ -15,11 +17,11 @@ interface UseAutoNextEpisodeParams {
 }
 
 /**
- * Manages auto-next episode countdown logic.
+ * Manages auto-next episode countdown and instant advancement logic.
  */
 export function useAutoNextEpisode(params: UseAutoNextEpisodeParams) {
     const {
-        sourceId, canAutoAdvance, isPiPActive, autoNextEnabled,
+        sourceId, status, canAutoAdvance, isPiPActive, autoNextMode,
         paused, currentTime, duration, remainingTime, eofReached, playNextEpisode,
     } = params
 
@@ -39,28 +41,37 @@ export function useAutoNextEpisode(params: UseAutoNextEpisodeParams) {
         autoNextDismissedRef.current = null
     }, [sourceId])
 
-    // start countdown
+    // evaluate auto-next trigger
     React.useEffect(() => {
-        // mpv runs with keep-open, so it reports paused once the file ends; don't treat that as a user pause.
-        if (!sourceId || !autoNextEnabled || !canAutoAdvance || (paused && !eofReached) || isPiPActive) {
+        const action = evaluateAutoNextAction({
+            sourceId,
+            status,
+            canAutoAdvance,
+            isPiPActive,
+            autoNextMode,
+            paused,
+            currentTime,
+            duration,
+            remainingTime,
+            eofReached,
+            alreadyTriggered: Boolean(sourceId && autoNextTriggeredRef.current === sourceId),
+            dismissed: Boolean(sourceId && autoNextDismissedRef.current === sourceId),
+        })
+
+        if (action === "none") {
             setAutoNextCountdown(null)
             return
         }
-        if (autoNextTriggeredRef.current === sourceId || autoNextDismissedRef.current === sourceId) return
 
-        const progressRatio = duration > 0 ? currentTime / duration : 0
-        const isNearEnd = duration > 0
-            && currentTime > 0
-            && progressRatio >= AUTO_NEXT_TRIGGER_PROGRESS_THRESHOLD
-            && remainingTime <= AUTO_NEXT_TRIGGER_REMAINING_SECONDS
-        const shouldStart = isNearEnd || (eofReached && progressRatio >= AUTO_NEXT_TRIGGER_PROGRESS_THRESHOLD)
-        if (!shouldStart) {
+        if (action === "instant") {
+            if (sourceId) autoNextTriggeredRef.current = sourceId
             setAutoNextCountdown(null)
+            playNextEpisode()
             return
         }
 
         setAutoNextCountdown(current => current ?? AUTO_NEXT_COUNTDOWN_SECONDS)
-    }, [canAutoAdvance, isPiPActive, autoNextEnabled, remainingTime, sourceId, duration, eofReached, paused, currentTime])
+    }, [status, canAutoAdvance, isPiPActive, autoNextMode, remainingTime, sourceId, duration, eofReached, paused, currentTime, playNextEpisode])
 
     // tick down
     React.useEffect(() => {

@@ -984,9 +984,10 @@ function PlayerScreenInner() {
 
     const autoNext = useAutoNextEpisode({
         sourceId: source?.id,
+        status: state.status,
         canAutoAdvance,
         isPiPActive: state.isPiPActive,
-        autoNextEnabled: prefs.autoNextEpisode,
+        autoNextMode: prefs.autoNextMode,
         paused: state.paused,
         currentTime: state.currentTime,
         duration: state.duration,
@@ -1467,7 +1468,6 @@ function PlayerScreenInner() {
                             onSetSubFontSize={handleSubFontSize}
                             onSetAudioTrack={player.setAudioTrack}
                             onSetSubtitleTrack={player.setSubtitleTrack}
-                            onToggleAutoNext={() => updatePrefs({ autoNextEpisode: !prefs.autoNextEpisode })}
                             onToggleAutoSkipOpEd={() => updatePrefs({ autoSkipOpEd: !prefs.autoSkipOpEd })}
                             episodes={source?.episodes}
                             currentEpisodeNumber={source?.episodeNumber}
@@ -1498,7 +1498,6 @@ function PlayerScreenInner() {
                             wyzieApiKey={prefs.wyzieApiKey}
                             onSaveWyzieApiKey={(value) => updatePrefs({ wyzieApiKey: value })}
                             onStartPiP={handleStartPiP}
-                            onToggleAutoNext={() => updatePrefs({ autoNextEpisode: !prefs.autoNextEpisode })}
                             onToggleCenterTapPlayPause={() => updatePrefs({ centerTapPlayPause: !prefs.centerTapPlayPause })}
                             onToggleSideSwipeControls={() => updatePrefs({ sideSwipeBrightnessVolume: !prefs.sideSwipeBrightnessVolume })}
                             onToggleAutoSkipOpEd={() => updatePrefs({ autoSkipOpEd: !prefs.autoSkipOpEd })}
