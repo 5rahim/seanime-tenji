@@ -1,6 +1,7 @@
 import type { MpvVideoOutput } from "expo-mpv-player"
 import React from "react"
 import { createMMKV } from "react-native-mmkv"
+import { resolveMigratedAutoNextMode, type AutoNextMode } from "./auto-next"
 
 const storage = createMMKV({ id: "seanime-player-prefs" })
 
@@ -39,8 +40,8 @@ export type PlayerPreferences = {
     buttonSeekSec: number
     /** Speed multiplier for long-press fast forward. Default 2.0. */
     longPressFastForwardSpeed: number
-    /** Whether the player should automatically advance near the end of an episode. */
-    autoNextEpisode: boolean
+    /** How the player should advance at the end of an episode. */
+    autoNextMode: AutoNextMode
     /** Whether tapping the center of the screen toggles play/pause. */
     centerTapPlayPause: boolean
     /** Whether side vertical swipes adjust brightness and volume. */
@@ -74,7 +75,7 @@ const DEFAULTS: PlayerPreferences = {
     doubleTapSeekSec: 3,
     buttonSeekSec: 3,
     longPressFastForwardSpeed: 2.0,
-    autoNextEpisode: true,
+    autoNextMode: "countdown",
     centerTapPlayPause: true,
     sideSwipeBrightnessVolume: true,
     // playbackBrightness: null,
@@ -94,8 +95,16 @@ export function getPlayerPreferences(): PlayerPreferences {
     const raw = storage.getString(STORAGE_KEY)
     if (!raw) return { ...DEFAULTS }
     try {
-        const parsed = JSON.parse(raw) as Partial<PlayerPreferences>
-        return { ...DEFAULTS, ...parsed }
+        const parsed = JSON.parse(raw) as Partial<PlayerPreferences> & { autoNextEpisode?: unknown }
+        const { autoNextEpisode: legacyAutoNext, ...rest } = parsed
+        return {
+            ...DEFAULTS,
+            ...rest,
+            autoNextMode: resolveMigratedAutoNextMode({
+                autoNextMode: parsed.autoNextMode,
+                autoNextEpisode: legacyAutoNext,
+            }),
+        }
     }
     catch {
         return { ...DEFAULTS }

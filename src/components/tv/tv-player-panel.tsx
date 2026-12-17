@@ -1,9 +1,11 @@
 import type { Anime_Episode, Onlinestream_VideoSource } from "@/api/generated/types"
 import {
     AUDIO_DELAY_STEP,
+    AUTO_NEXT_MODE_OPTIONS,
     BRAND_ACCENT,
     BRAND_ACCENT_TINT,
     BUTTON_SEEK_OPTIONS,
+    formatAutoNextModeLabel,
     SPEED_OPTIONS,
     SUBTITLE_DELAY_STEP,
     SUBTITLE_FONT_SIZE_OPTIONS,
@@ -53,7 +55,6 @@ type Props = {
     onSetSubFontSize: (size: number) => void
     onSetAudioTrack: (id: number) => void
     onSetSubtitleTrack: (id: number) => void
-    onToggleAutoNext: () => void
     onToggleAutoSkipOpEd: () => void
 }
 
@@ -62,6 +63,7 @@ const TITLES: Partial<Record<PlayerPanel, string>> = {
     episodes: "Episodes",
     "audio-subtitles": "Audio & subtitles",
     speed: "Playback speed",
+    "auto-next": "Auto next episode",
     "seek-buttons": "D-pad seek",
     "video-sources": "Video source",
     "video-output": "Video renderer",
@@ -133,6 +135,8 @@ function PanelContent(props: Props & { preferred: boolean }) {
                 }}
                 preferred={props.preferred}
             />
+        case "auto-next":
+            return <AutoNextMode {...props} />
         case "seek-buttons":
             return <ChoiceList
                 values={BUTTON_SEEK_OPTIONS}
@@ -228,9 +232,9 @@ function Main(props: Props & { preferred: boolean }) {
         },
         {
             label: "Auto next episode",
-            detail: props.prefs.autoNextEpisode ? "On" : "Off",
+            detail: formatAutoNextModeLabel(props.prefs.autoNextMode),
             icon: <SkipForward size={ICON} color="#ffffff" />,
-            press: props.onToggleAutoNext,
+            press: () => props.onNavigate("auto-next"),
         },
         {
             label: "Auto skip OP / ED",
@@ -622,6 +626,39 @@ function Delay({
                 />
             </TVFocusGuideView>
         </View>
+    )
+}
+
+function AutoNextMode(props: Props & { preferred: boolean }) {
+    return (
+        <ScrollView
+            contentContainerStyle={{
+                padding: tvSize(30),
+                paddingTop: tvSize(18),
+            }}
+        >
+            <TVPanelCard>
+                {AUTO_NEXT_MODE_OPTIONS.map((option, index) => {
+                    const active = option.value === props.prefs.autoNextMode
+                    return (
+                        <TVPanelRow
+                            key={option.value}
+                            label={option.label}
+                            detail={option.description}
+                            icon={active
+                                ? <Check size={ICON} color={BRAND_ACCENT} />
+                                : <SkipForward size={ICON} color="#ffffff" />}
+                            active={active}
+                            preferred={props.preferred && index === 0}
+                            onPress={() => {
+                                props.updatePrefs({ autoNextMode: option.value })
+                                props.onClose()
+                            }}
+                        />
+                    )
+                })}
+            </TVPanelCard>
+        </ScrollView>
     )
 }
 

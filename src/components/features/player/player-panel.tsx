@@ -1,6 +1,7 @@
 import type { Anime_Episode, Onlinestream_VideoSource } from "@/api/generated/types"
 import { Button } from "@/components/ui/button"
 import type { PlayerState as PlayerStateType, PlayerTrack } from "@/lib/player"
+import type { AutoNextMode } from "@/lib/player/auto-next"
 import type { PlayerPreferences } from "@/lib/player/player-preferences"
 import {
     fetchAniZipMapping,
@@ -44,7 +45,16 @@ import React from "react"
 import { ActivityIndicator, Platform, ScrollView, Text, TextInput, View } from "react-native"
 import { Pressable } from "react-native-gesture-handler"
 import Animated, { SlideInRight, SlideOutRight } from "react-native-reanimated"
-import { AUDIO_DELAY_STEP, BRAND_ACCENT, BUTTON_SEEK_OPTIONS, SPEED_OPTIONS, SUBTITLE_DELAY_STEP, SUBTITLE_FONT_SIZE_OPTIONS } from "./constants"
+import {
+    AUDIO_DELAY_STEP,
+    AUTO_NEXT_MODE_OPTIONS,
+    BRAND_ACCENT,
+    BUTTON_SEEK_OPTIONS,
+    formatAutoNextModeLabel,
+    SPEED_OPTIONS,
+    SUBTITLE_DELAY_STEP,
+    SUBTITLE_FONT_SIZE_OPTIONS,
+} from "./constants"
 import { formatSecondsLabel } from "./helpers"
 import { getBackPanel } from "./helpers"
 import type { PlayerPanel } from "./types"
@@ -58,6 +68,7 @@ const PANEL_META: Record<PlayerPanel, { title: string; icon?: React.ReactNode }>
     episodes: { title: "Episodes", icon: <List size={15} color={BRAND_ACCENT} /> },
     "audio-subtitles": { title: "Audio & Subtitles", icon: <Captions size={15} color={BRAND_ACCENT} /> },
     speed: { title: "Playback Speed", icon: <Gauge size={15} color={BRAND_ACCENT} /> },
+    "auto-next": { title: "Auto Next Episode", icon: <SkipForward size={15} color={BRAND_ACCENT} /> },
     "seek-buttons": { title: "Forward / Back Seek", icon: <SkipForward size={15} color={BRAND_ACCENT} /> },
     "double-tap-seek": { title: "Double-Tap Seek", icon: <RotateCw size={15} color={BRAND_ACCENT} /> },
     "video-sources": { title: "Video Source", icon: <Clapperboard size={15} color={BRAND_ACCENT} /> },
@@ -121,7 +132,6 @@ export interface PlayerPanelOverlayProps {
     wyzieApiKey: string
     onSaveWyzieApiKey: (value: string) => void
     onStartPiP?: () => void
-    onToggleAutoNext?: () => void
     onToggleCenterTapPlayPause?: () => void
     onToggleSideSwipeControls?: () => void
     onToggleAutoSkipOpEd?: () => void
@@ -185,7 +195,6 @@ export function PlayerPanelOverlay(props: PlayerPanelOverlayProps) {
                         <MainSettingsContent
                             state={state} prefs={prefs} onNavigate={onNavigate}
                             onStartPiP={props.onStartPiP}
-                            onToggleAutoNext={props.onToggleAutoNext}
                             onToggleCenterTapPlayPause={props.onToggleCenterTapPlayPause}
                             onToggleSideSwipeControls={props.onToggleSideSwipeControls}
                             onToggleAutoSkipOpEd={props.onToggleAutoSkipOpEd}
@@ -211,6 +220,15 @@ export function PlayerPanelOverlay(props: PlayerPanelOverlayProps) {
                             props.onSetSpeed(s)
                             onClose()
                         }}
+                        />
+                    )}
+                    {panel === "auto-next" && (
+                        <AutoNextModeContent
+                            current={prefs.autoNextMode}
+                            onSelect={(autoNextMode) => {
+                                updatePrefs({ autoNextMode })
+                                onClose()
+                            }}
                         />
                     )}
                     {panel === "seek-buttons" && (
@@ -374,12 +392,12 @@ function PanelSelectableRow({
 ///////////////////////////////////////////////////////////////////////////////
 
 function MainSettingsContent({
-    state, prefs, onNavigate, onStartPiP, onToggleAutoNext,
+    state, prefs, onNavigate, onStartPiP,
     onToggleCenterTapPlayPause, onToggleSideSwipeControls, onToggleAutoSkipOpEd, onToggleStats, onLockScreen,
     videoSources = [], videoSource,
 }: {
     state: PlayerStateType; prefs: PlayerPreferences; onNavigate: (p: PlayerPanel) => void
-    onStartPiP?: () => void; onToggleAutoNext?: () => void
+    onStartPiP?: () => void
     onToggleCenterTapPlayPause?: () => void; onToggleSideSwipeControls?: () => void
     onToggleAutoSkipOpEd?: () => void
     onToggleStats?: () => void
@@ -389,7 +407,7 @@ function MainSettingsContent({
 }) {
     const rows: Array<{
         label: string; value: string; panel: PlayerPanel; icon: React.ReactNode
-        accent?: string; action?: "pip" | "lock" | "toggle-auto-next" | "toggle-center-tap" | "toggle-side-swipe" | "toggle-auto-skip-op-ed" | "toggle-stats"
+        accent?: string; action?: "pip" | "lock" | "toggle-center-tap" | "toggle-side-swipe" | "toggle-auto-skip-op-ed" | "toggle-stats"
     }> = [
         {
             label: "Playback Speed",
@@ -411,11 +429,10 @@ function MainSettingsContent({
         },
         {
             label: "Auto Next Episode",
-            value: prefs.autoNextEpisode ? "On" : "Off",
-            panel: "main",
+            value: formatAutoNextModeLabel(prefs.autoNextMode),
+            panel: "auto-next",
             icon: <SkipForward size={15} color="rgba(255,255,255,0.6)" />,
-            accent: prefs.autoNextEpisode ? BRAND_ACCENT : undefined,
-            action: "toggle-auto-next",
+            accent: prefs.autoNextMode !== "off" ? BRAND_ACCENT : undefined,
         },
         {
             label: "Auto Skip OP / ED",
@@ -490,7 +507,7 @@ function MainSettingsContent({
         <View>
             <SettingsCard
                 rows={rows} onNavigate={onNavigate}
-                onStartPiP={onStartPiP} onToggleAutoNext={onToggleAutoNext}
+                onStartPiP={onStartPiP}
                 onToggleCenterTapPlayPause={onToggleCenterTapPlayPause}
                 onToggleSideSwipeControls={onToggleSideSwipeControls}
                 onToggleAutoSkipOpEd={onToggleAutoSkipOpEd}
@@ -677,6 +694,39 @@ function SeekAmountContent({ current, onSelect, description }: {
                                 {seconds === 3 && (
                                     <Text className="text-xs text-white/30">Default</Text>
                                 )}
+                            </View>
+                            {active && <Check size={14} color={BRAND_ACCENT} />}
+                        </PanelSelectableRow>
+                    )
+                })}
+            </View>
+        </View>
+    )
+}
+
+function AutoNextModeContent({ current, onSelect }: {
+    current: AutoNextMode
+    onSelect: (mode: AutoNextMode) => void
+}) {
+    return (
+        <View className="gap-3">
+            <View className={PANEL_CARD_CLASS}>
+                {AUTO_NEXT_MODE_OPTIONS.map((option, index) => {
+                    const active = option.value === current
+                    return (
+                        <PanelSelectableRow
+                            key={option.value}
+                            active={active}
+                            borderTop={index > 0}
+                            onPress={() => onSelect(option.value)}
+                        >
+                            <View className="mr-3 min-w-0 flex-1 gap-1">
+                                <Text className={cn("text-sm text-white", active && "font-semibold text-player-text")}>
+                                    {option.label}
+                                </Text>
+                                <Text className="text-xs leading-4 text-white/35">
+                                    {option.description}
+                                </Text>
                             </View>
                             {active && <Check size={14} color={BRAND_ACCENT} />}
                         </PanelSelectableRow>
@@ -1385,15 +1435,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 function SettingsCard({
-    rows, onNavigate, onStartPiP, onToggleAutoNext,
+    rows, onNavigate, onStartPiP,
     onToggleCenterTapPlayPause, onToggleSideSwipeControls, onToggleAutoSkipOpEd, onToggleStats, onLockScreen,
 }: {
     rows: Array<{
         label: string; value: string; panel: PlayerPanel; icon: React.ReactNode
-        accent?: string; action?: "pip" | "lock" | "toggle-auto-next" | "toggle-center-tap" | "toggle-side-swipe" | "toggle-auto-skip-op-ed" | "toggle-stats"
+        accent?: string; action?: "pip" | "lock" | "toggle-center-tap" | "toggle-side-swipe" | "toggle-auto-skip-op-ed" | "toggle-stats"
     }>
     onNavigate: (p: PlayerPanel) => void
-    onStartPiP?: () => void; onToggleAutoNext?: () => void
+    onStartPiP?: () => void
     onToggleCenterTapPlayPause?: () => void; onToggleSideSwipeControls?: () => void
     onToggleAutoSkipOpEd?: () => void
     onToggleStats?: () => void
@@ -1407,7 +1457,6 @@ function SettingsCard({
                     borderTop={idx > 0}
                     onPress={() => {
                         if (row.action === "pip" && onStartPiP) onStartPiP()
-                        else if (row.action === "toggle-auto-next" && onToggleAutoNext) onToggleAutoNext()
                         else if (row.action === "toggle-center-tap" && onToggleCenterTapPlayPause) onToggleCenterTapPlayPause()
                         else if (row.action === "toggle-side-swipe" && onToggleSideSwipeControls) onToggleSideSwipeControls()
                         else if (row.action === "toggle-auto-skip-op-ed" && onToggleAutoSkipOpEd) onToggleAutoSkipOpEd()
